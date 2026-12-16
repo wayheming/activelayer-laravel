@@ -174,6 +174,13 @@ return [
         ],
         'required' => false,
         'script_url' => env('ACTIVELAYER_SIGNALS_SCRIPT_URL'),
+
+        // The fields are kept off screen with inline styles. Under a Content
+        // Security Policy that forbids inline styles, set this to false and
+        // load the published stylesheet (see the README).
+        'inline_styles' => (bool) env('ACTIVELAYER_SIGNALS_INLINE_STYLES', true),
+        'stylesheet_url' => env('ACTIVELAYER_SIGNALS_STYLESHEET_URL'),
+
         'max_bytes' => 65536,
     ],
 

@@ -19,6 +19,8 @@ class Signals extends Component
 
     public const SCRIPT_FILE = 'signals.js';
 
+    public const STYLESHEET_FILE = 'signals.css';
+
     /**
      * @param  string|null  $livewireModel  The Livewire property the fields are bound to.
      * @param  bool  $script  Whether to render the script tag with the fields.
@@ -34,6 +36,7 @@ class Signals extends Component
 
         return view('activelayer::components.signals', [
             'signalsScriptUrl' => $this->script ? static::scriptUrl() : null,
+            'inlineStyles' => (bool) config('activelayer.signals.inline_styles', true),
             'collectors' => [
                 'environment' => $collectors->enabled(Collectors::ENVIRONMENT),
                 'behavioral' => $collectors->enabled(Collectors::BEHAVIORAL),
@@ -69,6 +72,37 @@ class Signals extends Component
         }
 
         return asset(self::PUBLIC_DIRECTORY.'/'.self::SCRIPT_FILE).'?v='.filemtime($path);
+    }
+
+    /**
+     * The URL of the stylesheet that keeps the fields off screen, or null
+     * when it is not available. Only needed when inline styles are off.
+     */
+    public static function stylesheetUrl(): ?string
+    {
+        $configured = config('activelayer.signals.stylesheet_url');
+
+        if (is_string($configured) && $configured !== '') {
+            return $configured;
+        }
+
+        $path = public_path(self::PUBLIC_DIRECTORY.'/'.self::STYLESHEET_FILE);
+
+        if (! is_file($path)) {
+            return null;
+        }
+
+        return asset(self::PUBLIC_DIRECTORY.'/'.self::STYLESHEET_FILE).'?v='.filemtime($path);
+    }
+
+    /**
+     * The stylesheet link, for the <head> of a layout: @activelayerSignalsStyles
+     */
+    public static function stylesheetTag(): string
+    {
+        $url = static::stylesheetUrl();
+
+        return $url === null ? '' : '<link rel="stylesheet" href="'.e($url).'" data-activelayer-styles>';
     }
 
     /**

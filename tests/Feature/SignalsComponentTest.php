@@ -76,6 +76,54 @@ it('does not render a collector that is switched off', function () {
         ->toContain('name="activelayer_behavioral_signals"');
 });
 
+it('hides the fields with inline styles by default', function () {
+    expect(substr_count(Blade::render('<x-activelayer-signals />'), 'style="position:absolute!important;'))->toBe(3);
+});
+
+it('renders no inline styles when they are turned off for a strict CSP', function () {
+    config(['activelayer.signals.inline_styles' => false]);
+
+    expect(Blade::render('<x-activelayer-signals />'))
+        ->not->toContain('style=')
+        ->toContain('<div class="activelayer-env-wrap" aria-hidden="true">')
+        ->toContain('<div class="activelayer-behavioral-wrap" aria-hidden="true">')
+        ->toContain('<div class="activelayer-hp-wrap" aria-hidden="true">');
+});
+
+it('ships a stylesheet that hides every wrapper the component renders', function () {
+    $css = file_get_contents(__DIR__.'/../../resources/dist/signals.css');
+
+    expect($css)
+        ->toContain('.activelayer-env-wrap')
+        ->toContain('.activelayer-behavioral-wrap')
+        ->toContain('.activelayer-hp-wrap')
+        ->toContain('left: -9999px !important');
+});
+
+it('renders the stylesheet link from a directive', function () {
+    expect(Blade::render('@activelayerSignalsStyles'))->toBe('');
+
+    config(['activelayer.signals.stylesheet_url' => 'https://cdn.example.test/signals.css']);
+
+    expect(Blade::render('@activelayerSignalsStyles'))
+        ->toBe('<link rel="stylesheet" href="https://cdn.example.test/signals.css" data-activelayer-styles>');
+});
+
+it('links the published stylesheet', function () {
+    $directory = public_path(Signals::PUBLIC_DIRECTORY);
+    $file = $directory.'/'.Signals::STYLESHEET_FILE;
+
+    @mkdir($directory, 0777, true);
+    copy(__DIR__.'/../../resources/dist/signals.css', $file);
+
+    try {
+        expect(Blade::render('@activelayerSignalsStyles'))->toContain('/vendor/activelayer/signals.css?v=');
+    } finally {
+        @unlink($file);
+        @rmdir($directory);
+    }
+});
+
 it('binds the fields to a Livewire property', function () {
     $html = Blade::render('<x-activelayer-signals livewire-model="activelayerSignals" />');
 

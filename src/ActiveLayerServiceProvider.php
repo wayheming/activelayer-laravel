@@ -51,6 +51,7 @@ class ActiveLayerServiceProvider extends ServiceProvider
         });
 
         Blade::component('activelayer-signals', Signals::class);
+        Blade::directive('activelayerSignalsStyles', static fn (): string => '<?php echo \\'.Signals::class.'::stylesheetTag(); ?>');
         Blade::directive('activelayerSignalsScript', static fn (): string => '<?php echo \\'.Signals::class.'::scriptTag(); ?>');
 
         $this->app->make(Router::class)->aliasMiddleware('activelayer.protect', ProtectAgainstSpam::class);
@@ -68,7 +69,8 @@ class ActiveLayerServiceProvider extends ServiceProvider
                 __DIR__.'/../resources/lang' => $this->app->langPath('vendor/activelayer'),
             ], 'activelayer-lang');
 
-            // The built client-signals script (@activelayer/signals).
+            // The built client-signals script (@activelayer/signals) and the
+            // stylesheet for sites that forbid inline styles.
             $this->publishes([
                 __DIR__.'/../resources/dist' => public_path(Signals::PUBLIC_DIRECTORY),
             ], 'activelayer-assets');

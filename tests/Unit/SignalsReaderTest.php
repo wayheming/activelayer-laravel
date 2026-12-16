@@ -100,10 +100,23 @@ it('does not report a discarded payload as ok', function (string|array $environm
     ],
 ]);
 
-it('accepts a submit time a few seconds ahead of the server clock', function () {
-    $context = app(SignalsReader::class)->context($this->signalFields(behavioral: ['form_submit' => 3000]));
+it('accepts timestamps three seconds ahead of the server clock in both readers', function () {
+    $context = app(SignalsReader::class)->context($this->signalFields(
+        environment: ['check_timestamp' => 3000],
+        behavioral: ['form_submit' => 3000],
+    ));
 
-    expect($context['signal_integrity']['behavioral'])->toBe('ok');
+    expect($context['signal_integrity'])->toBe(['environment' => 'ok', 'behavioral' => 'ok', 'honeypot' => 'present'])
+        ->and($context)->toHaveKeys(['environment_signals', 'behavioral_signals']);
+});
+
+it('rejects timestamps beyond the five second skew window in both readers', function () {
+    $context = app(SignalsReader::class)->context($this->signalFields(
+        environment: ['check_timestamp' => 8000],
+        behavioral: ['form_submit' => 8000],
+    ));
+
+    expect($context['signal_integrity'])->toBe(['environment' => 'invalid', 'behavioral' => 'invalid', 'honeypot' => 'present']);
 });
 
 it('drops values that are too deep or not scalar', function () {

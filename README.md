@@ -216,6 +216,34 @@ You can also switch single collectors off:
 
 A payload is only sent when it is usable. The package applies the same checks as the WordPress plugin: the payload must be valid JSON within the size limit, and its timestamps must be recent (at most one hour old) and consistent. With each check the package also reports what arrived for every collector in use: `ok`, `empty` (the field arrived blank, as when no script ran), `invalid` (a payload arrived but was dropped) or `absent`; for the honeypot, `present` or `absent`.
 
+### Content Security Policy
+
+The wrappers are kept off screen with inline `style` attributes. A policy that forbids inline styles (a `style-src` without `'unsafe-inline'`) blocks them, and the fields become visible. For such a site, use the stylesheet instead:
+
+1. Publish it: `php artisan vendor:publish --tag=activelayer-assets` copies `signals.css` to `public/vendor/activelayer/`.
+2. Load it in the `<head>` of your layout with `@activelayerSignalsStyles`, or add its rule to your own CSS:
+
+   ```css
+   .activelayer-env-wrap,
+   .activelayer-behavioral-wrap,
+   .activelayer-hp-wrap {
+       position: absolute !important;
+       left: -9999px !important;
+       top: -9999px !important;
+       width: 1px !important;
+       height: 1px !important;
+       overflow: hidden !important;
+       opacity: 0 !important;
+       pointer-events: none !important;
+   }
+   ```
+
+3. Turn the inline styles off: `ACTIVELAYER_SIGNALS_INLINE_STYLES=false`.
+
+Do step 3 last. With inline styles off and no stylesheet loaded, the fields are visible. `ACTIVELAYER_SIGNALS_STYLESHEET_URL` overrides the stylesheet URL.
+
+The script tag carries no nonce. If your policy needs one, render the tag yourself with the URL from `ActiveLayer\Laravel\View\Components\Signals::scriptUrl()`.
+
 ### Forms without the component
 
 A form that does not render the component is still checked; it only sends no signals. If every protected form renders the component, set `signals.required` to `true` in the config so that missing fields are reported to the API.
@@ -321,7 +349,9 @@ $verdict->failedOpen();    // true when the API could not be reached
 
 The IP address, user agent, website URL and timestamp are filled in from the current request. Outside of an HTTP request, for example in a queued job, pass `ip` and `user_agent` yourself.
 
-Only the API fields are sent: `data_type`, `message`, `email`, `name`, `ip`, `user_agent`, `website_url`, `timestamp` and `context`. Any other key you pass is dropped before the request and before the events are dispatched, so passing `$request->all()` by mistake does not leak a password or a token.
+Of the top-level keys, only the API fields are sent: `data_type`, `message`, `email`, `name`, `ip`, `user_agent`, `website_url`, `timestamp` and `context`. Any other top-level key is dropped before the request and before the events are dispatched.
+
+**`context` is forwarded as you give it.** Its values are cast and shortened to the API's limits, but every key you put there is sent. Build the submission and its context explicitly, field by field. Never pass raw request input, such as `$request->all()`, into `context`: a password or a token in it would leave your app.
 
 To map input names and read the client signals in one call:
 
@@ -364,33 +394,25 @@ On platforms where the proxy addresses are not known in advance (many container 
 
 To check your setup, log `request()->ip()` on a production request. It must be your own public IP address, not a private or proxy address.
 
-### Cloudflare and custom headers
+### Cloudflare
 
-With Cloudflare in front of the app, the recommended setup is to trust Cloudflare's published IP ranges as proxies with `trustProxies`, as shown above. Laravel then takes the visitor's IP from `X-Forwarded-For`, and only when the request really came from Cloudflare.
+With Cloudflare in front of the app, keep the default resolver and trust [Cloudflare's IP ranges](https://www.cloudflare.com/ips/) as proxies with `trustProxies`, as shown above. `$request->ip()` then returns the visitor's address from `X-Forwarded-For`, and only for requests that came from a trusted proxy. Keep the list of ranges up to date.
 
-A custom resolver can read a header such as `CF-Connecting-IP` instead:
+Do not read `CF-Connecting-IP`, `True-Client-IP` or a similar header on your own. A request header is whatever the sender says it is, and two common setups do not change that:
 
-```php
-use ActiveLayer\Laravel\Contracts\IpResolver;
-use Illuminate\Http\Request;
+- A firewall that only allows Cloudflare's IP ranges lets any Cloudflare customer reach your origin, not only your own zone.
+- Authenticated Origin Pulls with Cloudflare's shared certificate proves that a request came from Cloudflare, not that it came through your zone.
 
-class CloudflareIpResolver implements IpResolver
-{
-    public function resolve(Request $request): ?string
-    {
-        return $request->header('CF-Connecting-IP');
-    }
-}
-```
+In both cases someone else can route a request through their own Cloudflare account to your origin and choose the header, and so the IP address they are checked with. See [Trust visitor IP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/#trust-visitor-ip-headers) in the Cloudflare documentation.
 
-```php
-// config/activelayer.php
-'ip_resolver' => \App\Support\CloudflareIpResolver::class,
-```
+### Custom resolvers
 
-> **Prerequisite: the origin must accept traffic from the proxy only.** A request header is whatever the sender says it is. This resolver is only safe when nobody can reach your server except through Cloudflare, for example with Authenticated Origin Pulls, a Cloudflare Tunnel, or a firewall that allows Cloudflare's IP ranges only. If the origin can be reached directly, anyone can send the header and pick the IP address they are checked with. Without that guarantee, do not use a header resolver; use trusted proxies.
+A custom resolver implements `ActiveLayer\Laravel\Contracts\IpResolver` and is set as `ip_resolver` in `config/activelayer.php`. Only write one that reads a proxy header when the ingress is authenticated to **your own zone or hostname**, for example:
 
-When a resolver returns nothing, or something that is not an IP address, the package falls back to `$request->ip()`.
+- a Cloudflare Tunnel, with every other route to the origin closed; or
+- per-zone or per-hostname Authenticated Origin Pulls with your own certificate, enforced by the origin.
+
+Without that, use trusted proxies. When a resolver returns nothing, or something that is not an IP address, the package falls back to `$request->ip()`.
 
 ## Failing open
 
@@ -484,6 +506,8 @@ The events are still dispatched when the client is faked.
 | `error_key` | | `spam` | The error bag key for the responders and Livewire. |
 | `signals.enabled` | `ACTIVELAYER_SIGNALS` | `true` | Render and read the client signals. |
 | `signals.collectors` | | all `true` | Switch the environment, behavioral or honeypot collector off. |
+| `signals.inline_styles` | `ACTIVELAYER_SIGNALS_INLINE_STYLES` | `true` | Hide the fields with inline styles. Turn off under a strict CSP. |
+| `signals.stylesheet_url` | `ACTIVELAYER_SIGNALS_STYLESHEET_URL` | published asset | The URL of the stylesheet for `@activelayerSignalsStyles`. |
 | `signals.required` | | `false` | Report missing signal fields to the API. |
 | `signals.script_url` | `ACTIVELAYER_SIGNALS_SCRIPT_URL` | published asset | The URL of the client-signals script. |
 

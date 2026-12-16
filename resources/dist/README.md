@@ -1,4 +1,7 @@
-# Client-signals asset
+# Client-signals assets
+
+`signals.css` keeps the signal fields off screen for sites whose Content
+Security Policy forbids inline styles.
 
 This directory is where the standalone build of `@activelayer/signals`
 (`packages/signals/dist/activelayer-signals.min.js` in wayheming/activelayer-js)

@@ -21,7 +21,11 @@ class SignalsReader
 
     private const MAX_AGE_MS = 3600 * 1000;
 
-    private const FUTURE_TOLERANCE_MS = 5000;
+    /**
+     * How far a browser clock may run ahead of the server. One window for
+     * every collector, the same as in the client-signals script.
+     */
+    private const CLOCK_SKEW_MS = 5000;
 
     public function __construct(
         private readonly Config $config,
@@ -206,9 +210,8 @@ class SignalsReader
     }
 
     /**
-     * Apply the timestamp checks of the ActiveLayer WordPress plugin, so both
-     * integrations accept and drop the same payloads. Times are in
-     * milliseconds.
+     * Check that the payload is recent: at most an hour old, and at most
+     * CLOCK_SKEW_MS ahead of the server clock. Times are in milliseconds.
      *
      * @param  array<array-key, mixed>  $payload
      */
@@ -219,14 +222,16 @@ class SignalsReader
         if ($collector === Collectors::ENVIRONMENT) {
             $checked = $this->integer($payload['check_timestamp'] ?? null);
 
-            return $checked > 0 && $checked <= $now && $checked > $now - self::MAX_AGE_MS;
+            return $checked > 0
+                && $checked <= $now + self::CLOCK_SKEW_MS
+                && $checked > $now - self::MAX_AGE_MS;
         }
 
         $submitted = $this->integer($payload['form_submit'] ?? null);
         $began = $this->integer($payload['input_begin'] ?? null);
 
         return $submitted > 0
-            && $submitted <= $now + self::FUTURE_TOLERANCE_MS
+            && $submitted <= $now + self::CLOCK_SKEW_MS
             && $submitted >= $now - self::MAX_AGE_MS
             && ($began <= 0 || $began <= $submitted);
     }

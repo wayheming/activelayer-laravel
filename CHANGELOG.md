@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `activelayer.protect` route middleware with `RedirectBackResponder`, `UnprocessableResponder` and `SilentAcceptResponder`, and the `SpamResponder` contract for custom responders.
 - `<x-activelayer-signals />` Blade component: the environment, behavioral and honeypot fields of `@activelayer/signals`, and the hook for its script.
 - Only the fields of the API contract are sent; unmapped inputs never leave the app.
+- `signals.css` and `@activelayerSignalsStyles` for sites whose Content Security Policy forbids inline styles.
 - `ProtectsAgainstSpam` trait for Livewire v4 components.
 - `SpamProtection` form field for Filament v5.
 - `SubmissionChecked` and `SpamDetected` events.
