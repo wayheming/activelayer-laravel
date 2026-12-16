@@ -181,13 +181,13 @@ The rule, the middleware, the Livewire trait and the Filament field read the fie
 
 The script is the standalone build of `@activelayer/signals` (`packages/signals/dist/activelayer-signals.min.js`, also exported as `@activelayer/signals/standalone`). It attaches itself to every form that contains the fields, including forms added to the page later.
 
-It is vendored in this package as `resources/dist/signals.js` (`@activelayer/signals` v0.1.0) and served from `public/vendor/activelayer/signals.js`. Publish it with:
+It is vendored in this package as `resources/dist/signals.js` (`@activelayer/signals` v0.1.1), together with its stylesheet `resources/dist/signals.css`. Both are served from `public/vendor/activelayer/`. Publish them with:
 
 ```bash
 php artisan vendor:publish --tag=activelayer-assets
 ```
 
-Republish with `--force` after you update the package. To serve the script from somewhere else, set `ACTIVELAYER_SIGNALS_SCRIPT_URL`.
+Republish with `--force` after you update the package. To serve the script from somewhere else, set `ACTIVELAYER_SIGNALS_SCRIPT_URL`; with a Content Security Policy, that origin must be allowed in `script-src`.
 
 The component adds the `<script>` tag once per page. To put the tag in your layout instead, turn it off on the component and use the directive:
 
@@ -216,31 +216,29 @@ A payload is only sent when it is usable. The package applies the same checks as
 
 ### Content Security Policy
 
-The wrappers are kept off screen with inline `style` attributes. A policy that forbids inline styles (a `style-src` without `'unsafe-inline'`) blocks them, and the fields become visible. For such a site, use the stylesheet instead:
+Each field sits in a wrapper with the class `activelayer-offscreen`, which keeps it off screen. By default the wrapper also carries the same rule as an inline `style` attribute, so the fields stay hidden before any stylesheet has loaded.
+
+A policy that forbids inline styles (a `style-src` without `'unsafe-inline'`) blocks those attributes. For such a site, hide the fields with the stylesheet of `@activelayer/signals` instead:
 
 1. Publish it: `php artisan vendor:publish --tag=activelayer-assets` copies `signals.css` to `public/vendor/activelayer/`.
-2. Load it in the `<head>` of your layout with `@activelayerSignalsStyles`, or add its rule to your own CSS:
+2. Load it in the `<head>` of your layout with `@activelayerSignalsStyles`. It has one rule, for `.activelayer-offscreen` and the three wrapper classes.
+3. Confirm that it loads: open a page with a protected form, and check in the browser's developer tools that `signals.css` was fetched without a CSP error in the console and that the wrappers are off screen.
+4. Turn the inline styles off: `ACTIVELAYER_SIGNALS_INLINE_STYLES=false`.
 
-   ```css
-   .activelayer-env-wrap,
-   .activelayer-behavioral-wrap,
-   .activelayer-hp-wrap {
-       position: absolute !important;
-       left: -9999px !important;
-       top: -9999px !important;
-       width: 1px !important;
-       height: 1px !important;
-       overflow: hidden !important;
-       opacity: 0 !important;
-       pointer-events: none !important;
-   }
-   ```
+**Do step 4 last.** With inline styles off and no stylesheet applied, the fields are visible to your visitors.
 
-3. Turn the inline styles off: `ACTIVELAYER_SIGNALS_INLINE_STYLES=false`.
+#### A stylesheet from another URL
 
-Do step 3 last. With inline styles off and no stylesheet loaded, the fields are visible. `ACTIVELAYER_SIGNALS_STYLESHEET_URL` overrides the stylesheet URL.
+`ACTIVELAYER_SIGNALS_STYLESHEET_URL` makes `@activelayerSignalsStyles` link a stylesheet from another URL, for example your CDN or your own bundle. Two things to do before you turn the inline styles off:
 
-The script tag carries no nonce. If your policy needs one, render the tag yourself with the URL from `ActiveLayer\Laravel\View\Components\Signals::scriptUrl()`.
+- **Allow the origin in your policy.** The stylesheet's origin must be in `style-src`, for example `style-src 'self' https://cdn.example.com`. A stylesheet from an origin that the policy does not allow is blocked, exactly like the inline styles were.
+- **Confirm that it loads on a real page**, as in step 3. A wrong URL, a missing file or a blocked origin all end the same way: no rule is applied and the fields are visible.
+
+If you bundle the rule into your own CSS instead of linking the file, keep it as it is. The fields are moved off screen on purpose, not hidden with `display: none`.
+
+#### The script
+
+The script tag carries no nonce. If your policy needs one, render the tag yourself with the URL from `ActiveLayer\Laravel\View\Components\Signals::scriptUrl()`. One environment check starts a short-lived Web Worker from a `blob:` URL; if your policy forbids that (`worker-src`), that check reports "not available" and everything else keeps working.
 
 ### Forms without the component
 

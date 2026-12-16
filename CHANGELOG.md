@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-16
+
+### Changed
+
+- Vendor `@activelayer/signals` v0.1.1: the standalone script and, new, its stylesheet. `resources/dist/signals.css` is now that package's `activelayer-signals.css`.
+- The field wrappers of `<x-activelayer-signals />` carry the class `activelayer-offscreen`, which the stylesheet targets. Republish the assets with `php artisan vendor:publish --tag=activelayer-assets --force`.
+
+### Documentation
+
+- Content Security Policy: a stylesheet served from a custom URL must be allowed in `style-src`, and must be confirmed to load before the inline styles are turned off.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added
@@ -24,5 +35,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ActiveLayer::fake()` with set verdicts and assertions for tests.
 - Configurable field map, submission type, IP resolver, responder, timeout and fail-open flag.
 
-[Unreleased]: https://github.com/wayheming/activelayer-laravel/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/wayheming/activelayer-laravel/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/wayheming/activelayer-laravel/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/wayheming/activelayer-laravel/releases/tag/v0.1.0
