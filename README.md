@@ -181,15 +181,13 @@ The rule, the middleware, the Livewire trait and the Filament field read the fie
 
 The script is the standalone build of `@activelayer/signals` (`packages/signals/dist/activelayer-signals.min.js`, also exported as `@activelayer/signals/standalone`). It attaches itself to every form that contains the fields, including forms added to the page later.
 
-It is served from `public/vendor/activelayer/signals.js`. Once the build is vendored into this package as `resources/dist/signals.js`, publish it with:
+It is vendored in this package as `resources/dist/signals.js` (`@activelayer/signals` v0.1.0) and served from `public/vendor/activelayer/signals.js`. Publish it with:
 
 ```bash
 php artisan vendor:publish --tag=activelayer-assets
 ```
 
 Republish with `--force` after you update the package. To serve the script from somewhere else, set `ACTIVELAYER_SIGNALS_SCRIPT_URL`.
-
-> The built script is not vendored into this package yet. Until it is, copy `activelayer-signals.min.js` from `@activelayer/signals` to `public/vendor/activelayer/signals.js` yourself, or set `ACTIVELAYER_SIGNALS_SCRIPT_URL`.
 
 The component adds the `<script>` tag once per page. To put the tag in your layout instead, turn it off on the component and use the directive:
 
