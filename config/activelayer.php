@@ -153,15 +153,25 @@ return [
     |--------------------------------------------------------------------------
     |
     | <x-activelayer-signals /> renders hidden fields that the client-signals
-    | script fills in. The rule and middleware read them into the request
-    | context. "script_url" overrides the published asset URL. Set "required"
-    | to true only when every protected form renders the component: missing
-    | fields are then reported to the API as stripped.
+    | script fills in, and a honeypot. The rule and middleware read them into
+    | the request context. "script_url" overrides the published asset URL.
+    |
+    | The environment and behavioral collectors need the script: until it is
+    | published (or "script_url" is set) they are not rendered, read or
+    | reported. Switch single collectors off under "collectors".
+    |
+    | Set "required" to true only when every protected form renders the
+    | component: missing fields are then reported to the API.
     |
     */
 
     'signals' => [
         'enabled' => (bool) env('ACTIVELAYER_SIGNALS', true),
+        'collectors' => [
+            'environment' => true,
+            'behavioral' => true,
+            'honeypot' => true,
+        ],
         'required' => false,
         'script_url' => env('ACTIVELAYER_SIGNALS_SCRIPT_URL'),
         'max_bytes' => 65536,

@@ -6,9 +6,11 @@ use ActiveLayer\Laravel\Contracts\IpResolver;
 use ActiveLayer\Laravel\Contracts\SpamResponder;
 use ActiveLayer\Laravel\Http\Middleware\ProtectAgainstSpam;
 use ActiveLayer\Laravel\Responders\RedirectBackResponder;
+use ActiveLayer\Laravel\Signals\SignalFields;
 use ActiveLayer\Laravel\Support\RequestIpResolver;
 use ActiveLayer\Laravel\View\Components\Signals;
 use Illuminate\Contracts\Config\Repository as Config;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Blade;
@@ -39,6 +41,14 @@ class ActiveLayerServiceProvider extends ServiceProvider
     {
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'activelayer');
         $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'activelayer');
+
+        // The signal fields are large and single-use: keep them out of the
+        // old input that Laravel flashes after a failed validation.
+        $this->callAfterResolving(ExceptionHandler::class, static function (ExceptionHandler $handler): void {
+            if (method_exists($handler, 'dontFlash')) {
+                $handler->dontFlash(SignalFields::names());
+            }
+        });
 
         Blade::component('activelayer-signals', Signals::class);
         Blade::directive('activelayerSignalsScript', static fn (): string => '<?php echo \\'.Signals::class.'::scriptTag(); ?>');

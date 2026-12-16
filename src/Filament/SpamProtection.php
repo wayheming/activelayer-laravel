@@ -5,7 +5,6 @@ namespace ActiveLayer\Laravel\Filament;
 use ActiveLayer\Laravel\Rules\NotSpam;
 use ActiveLayer\Laravel\Signals\SignalFields;
 use Filament\Forms\Components\Field;
-use Illuminate\Contracts\Support\Arrayable;
 
 /**
  * A Filament form field that renders the client signals and checks the form
@@ -18,6 +17,9 @@ use Illuminate\Contracts\Support\Arrayable;
 class SpamProtection extends Field
 {
     protected string $view = 'activelayer::filament.spam-protection';
+
+    /** @var array<string, null> */
+    private const SLOTS = ['environment' => null, 'behavioral' => null, 'honeypot' => null];
 
     /** @var array<string, string|list<string>>|null */
     protected ?array $spamFields = null;
@@ -34,6 +36,14 @@ class SpamProtection extends Field
         $this->hiddenLabel();
         $this->dehydrated(false);
         $this->columnSpanFull();
+
+        // Livewire cannot write "field.environment" from the browser while
+        // the field's own state is null, so the slots always exist.
+        $this->default(self::SLOTS);
+
+        $this->afterStateHydrated(static function (SpamProtection $component, mixed $state): void {
+            $component->state(array_merge(self::SLOTS, is_array($state) ? array_intersect_key($state, self::SLOTS) : []));
+        });
 
         $this->rule(static fn (SpamProtection $component): NotSpam => new NotSpam(
             fields: $component->getSpamFields(),
@@ -78,11 +88,11 @@ class SpamProtection extends Field
     }
 
     /**
-     * @return array<string, string|list<string>>|null
+     * @return array<string, string|list<string>>
      */
-    public function getSpamFields(): ?array
+    public function getSpamFields(): array
     {
-        return $this->spamFields;
+        return $this->spamFields ?? (array) config('activelayer.fields', []);
     }
 
     public function getSpamType(): ?string
@@ -99,19 +109,27 @@ class SpamProtection extends Field
     }
 
     /**
-     * The sibling field state plus the signal fields held in this field's state.
+     * The mapped form values plus the signal fields held in this field's state.
      *
-     * @return array<array-key, mixed>
+     * The values are read through Filament's Get utility, relative to this
+     * field. That works for forms with a state path ("data.email") and for
+     * forms bound to the Livewire component's own properties ("email").
+     *
+     * @return array<string, mixed>
      */
     public function getSpamInput(): array
     {
-        $input = $this->getContainer()->getRawState();
-        $input = $input instanceof Arrayable ? $input->toArray() : $input;
+        $get = $this->makeGetUtility();
+        $input = [];
+
+        foreach ($this->getSpamFields() as $names) {
+            foreach ((array) $names as $name) {
+                $input[$name] = $get($name);
+            }
+        }
 
         $signals = $this->getState();
         $signals = is_array($signals) ? $signals : [];
-
-        unset($input[$this->getName()]);
 
         $input[SignalFields::ENVIRONMENT] = $signals['environment'] ?? null;
         $input[SignalFields::BEHAVIORAL] = $signals['behavioral'] ?? null;

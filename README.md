@@ -72,7 +72,7 @@ That is all. Spam submissions fail validation with the message "Your submission 
 
 ## Form Request
 
-`NotSpam` reads the whole validated data set, so attach it to any one attribute. The attribute only decides where the error is shown.
+`NotSpam` reads the whole form, so attach it to any one attribute. The attribute only decides where the error is shown. **Put it on the last attribute of your rules.**
 
 ```php
 use ActiveLayer\Laravel\Rules\NotSpam;
@@ -96,10 +96,12 @@ class ContactRequest extends FormRequest
 
 - `fields` maps the API fields (`email`, `name`, `message`) to your input names. Dot notation works (`'email' => 'contact.email'`), and a list of inputs is joined with new lines (`'message' => ['subject', 'body']`). Without `fields`, the map in `config/activelayer.php` is used.
 - `type` is one of `form`, `comment`, `user_registration` or `review`.
-- `context` adds extra context, for example `['form_id' => 'contact', 'form_name' => 'Contact form']`. The form ID defaults to the route name.
+- `context` adds extra context, for example `['form_id' => 'contact', 'form_name' => 'Contact form']`. The form ID defaults to the route name, or to the route's URI template (`invites/{token}`) for a route without a name. The resolved URL is never sent.
 - `message` sets a custom error message.
 
-The rule does not call the API when another rule has already failed, so put it on the last attribute to save requests. It runs even when its own attribute is empty.
+Why last: Laravel validates attributes in order, and the rule sees the validator's raw data, not validated data. When an earlier attribute has already failed, the rule skips the API call. It cannot know that a later attribute will fail, so a rule placed early can spend a check on a submission that is rejected anyway. On the last attribute, a check is only spent on a submission that passed every other rule.
+
+The rule runs even when its own attribute is empty. Only the mapped inputs and the signal fields are sent; other inputs, such as a password, never leave your app.
 
 ## Route middleware
 
@@ -132,7 +134,7 @@ What happens to a spam submission is decided by a responder, set in `config/acti
 
 | Responder | Behaviour |
 | --- | --- |
-| `RedirectBackResponder` (default) | Redirects back with the old input and an error under the `spam` key. Requests that expect JSON get a 422 in Laravel's validation error format. |
+| `RedirectBackResponder` (default) | Handles spam like a failed validation: redirects back with the old input and an error under the `spam` key. Requests that expect JSON get a 422 in Laravel's validation error format. The inputs in your app's `dontFlash` list (passwords by default) and the signal fields are not flashed to the session. |
 | `UnprocessableResponder` | Always answers with a 422. |
 | `SilentAcceptResponder` | Pretends the submission was accepted, without running the route: a redirect back, or a 204 for JSON requests. |
 
@@ -163,23 +165,33 @@ class LogAndReject implements SpamResponder
 
 ## Client signals
 
-`<x-activelayer-signals />` renders two hidden fields and a honeypot field. The client-signals script fills the hidden fields in the browser; the rule, the middleware, the Livewire trait and the Filament field read them and send them with the check. Real visitors never see the honeypot.
+`<x-activelayer-signals />` renders three fields, each in a wrapper that keeps it off screen:
 
-The component works without the script: the honeypot and the server-side data still protect the form.
+| Field | Name | Filled by |
+| --- | --- | --- |
+| Environment | `activelayer_env_signals` | The script, with a JSON string. |
+| Behavioral | `activelayer_behavioral_signals` | The script, with a JSON string. |
+| Honeypot | `al_hp_email` | Nobody. It must stay empty; real visitors never see it. |
+
+The markup is the "Field markup for server templates" of [`@activelayer/signals`](https://github.com/wayheming/activelayer-js), and the names and classes are the same as in the ActiveLayer WordPress plugin. The script finds the inputs by their class, so keep both if you publish and change the view.
+
+The rule, the middleware, the Livewire trait and the Filament field read the fields and send them with the check.
 
 ### The script
 
-The script is built from [`@activelayer/signals`](https://github.com/wayheming/activelayer-js) and is vendored into this package as `resources/dist/signals.js`. Publish it to `public/vendor/activelayer`:
+The script is the standalone build of `@activelayer/signals` (`packages/signals/dist/activelayer-signals.min.js`, also exported as `@activelayer/signals/standalone`). It attaches itself to every form that contains the fields, including forms added to the page later.
+
+It is served from `public/vendor/activelayer/signals.js`. Once the build is vendored into this package as `resources/dist/signals.js`, publish it with:
 
 ```bash
 php artisan vendor:publish --tag=activelayer-assets
 ```
 
-The component adds the `<script>` tag once per page as soon as the published file exists. To load the script from another URL, set `ACTIVELAYER_SIGNALS_SCRIPT_URL`. Republish with `--force` after you update the package.
+Republish with `--force` after you update the package. To serve the script from somewhere else, set `ACTIVELAYER_SIGNALS_SCRIPT_URL`.
 
-> The built script is not part of this package yet. Until it is, the component renders the fields without a script tag.
+> The built script is not vendored into this package yet. Until it is, copy `activelayer-signals.min.js` from `@activelayer/signals` to `public/vendor/activelayer/signals.js` yourself, or set `ACTIVELAYER_SIGNALS_SCRIPT_URL`.
 
-To put the script tag in your layout instead, turn it off on the component and use the directive:
+The component adds the `<script>` tag once per page. To put the tag in your layout instead, turn it off on the component and use the directive:
 
 ```blade
 <x-activelayer-signals :script="false" />
@@ -187,11 +199,28 @@ To put the script tag in your layout instead, turn it off on the component and u
 @activelayerSignalsScript
 ```
 
+### Without the script
+
+While the script is not installed (no published file and no `script_url`), the component renders the honeypot only. The environment and behavioral fields are not rendered, not read and not reported, so their absence is never held against a visitor. The honeypot and the server-side data still protect the form.
+
+You can also switch single collectors off:
+
+```php
+// config/activelayer.php
+'signals' => [
+    'collectors' => ['environment' => true, 'behavioral' => false, 'honeypot' => true],
+],
+```
+
+### What is sent
+
+A payload is only sent when it is usable. The package applies the same checks as the WordPress plugin: the payload must be valid JSON within the size limit, and its timestamps must be recent (at most one hour old) and consistent. With each check the package also reports what arrived for every collector in use: `ok`, `empty` (the field arrived blank, as when no script ran), `invalid` (a payload arrived but was dropped) or `absent`; for the honeypot, `present` or `absent`.
+
 ### Forms without the component
 
 A form that does not render the component is still checked; it only sends no signals. If every protected form renders the component, set `signals.required` to `true` in the config so that missing fields are reported to the API.
 
-The signal fields are named `activelayer_env_signals`, `activelayer_behavioral_signals` and `al_hp_email`. They are not part of `$request->validated()` unless you add them to your rules. `ActiveLayer\Laravel\Signals\SignalFields::names()` returns the list if you need to exclude them.
+The signal fields are not part of `$request->validated()` unless you add them to your rules, and they are never flashed to the session as old input. `ActiveLayer\Laravel\Signals\SignalFields::names()` returns their names if you need to exclude them elsewhere.
 
 ## Livewire
 
@@ -237,6 +266,7 @@ Bind the signals component to the trait's `activelayerSignals` property:
 - `protectAgainstSpam(?array $fields, ?string $type, array $context)` throws a validation error under the `spam` key when the submission is spam, and returns the verdict otherwise. The field map points to the component's public properties.
 - `checkForSpam(...)` takes the same arguments and returns the verdict without throwing.
 - If the component does not render `<x-activelayer-signals />`, override `rendersActiveLayerSignals()` to return `false`.
+- The script dispatches an `input` event on every write to a signal field, so `wire:model` picks the value up.
 
 ## Filament
 
@@ -263,7 +293,7 @@ public function form(Schema $schema): Schema
 }
 ```
 
-- `fields()` maps the API fields to the names of the other fields in the same form. Without it, the config map is used.
+- `fields()` maps the API fields to the names of the other fields in the same form. Without it, the config map is used. It works for forms with a state path (`->statePath('data')`) and for forms bound to the component's own properties.
 - `type()` and `context()` work as on the rule.
 - The field is not dehydrated, so it does not appear in `$this->form->getState()`.
 - Put it last: the API is not called when another field has already failed validation.
@@ -290,6 +320,8 @@ $verdict->failedOpen();    // true when the API could not be reached
 ```
 
 The IP address, user agent, website URL and timestamp are filled in from the current request. Outside of an HTTP request, for example in a queued job, pass `ip` and `user_agent` yourself.
+
+Only the API fields are sent: `data_type`, `message`, `email`, `name`, `ip`, `user_agent`, `website_url`, `timestamp` and `context`. Any other key you pass is dropped before the request and before the events are dispatched, so passing `$request->all()` by mistake does not leak a password or a token.
 
 To map input names and read the client signals in one call:
 
@@ -334,7 +366,9 @@ To check your setup, log `request()->ip()` on a production request. It must be y
 
 ### Cloudflare and custom headers
 
-With Cloudflare in front of the app, either trust Cloudflare's IP ranges as proxies, or read the header Cloudflare sets with a custom resolver:
+With Cloudflare in front of the app, the recommended setup is to trust Cloudflare's published IP ranges as proxies with `trustProxies`, as shown above. Laravel then takes the visitor's IP from `X-Forwarded-For`, and only when the request really came from Cloudflare.
+
+A custom resolver can read a header such as `CF-Connecting-IP` instead:
 
 ```php
 use ActiveLayer\Laravel\Contracts\IpResolver;
@@ -344,7 +378,7 @@ class CloudflareIpResolver implements IpResolver
 {
     public function resolve(Request $request): ?string
     {
-        return $request->header('CF-Connecting-IP') ?? $request->ip();
+        return $request->header('CF-Connecting-IP');
     }
 }
 ```
@@ -354,7 +388,9 @@ class CloudflareIpResolver implements IpResolver
 'ip_resolver' => \App\Support\CloudflareIpResolver::class,
 ```
 
-Only read such a header when all traffic is forced through that proxy. Otherwise anyone can set it.
+> **Prerequisite: the origin must accept traffic from the proxy only.** A request header is whatever the sender says it is. This resolver is only safe when nobody can reach your server except through Cloudflare, for example with Authenticated Origin Pulls, a Cloudflare Tunnel, or a firewall that allows Cloudflare's IP ranges only. If the origin can be reached directly, anyone can send the header and pick the IP address they are checked with. Without that guarantee, do not use a header resolver; use trusted proxies.
+
+When a resolver returns nothing, or something that is not an IP address, the package falls back to `$request->ip()`.
 
 ## Failing open
 
@@ -447,6 +483,7 @@ The events are still dispatched when the client is faked.
 | `responder` | | `RedirectBackResponder` | What the middleware does with spam. |
 | `error_key` | | `spam` | The error bag key for the responders and Livewire. |
 | `signals.enabled` | `ACTIVELAYER_SIGNALS` | `true` | Render and read the client signals. |
+| `signals.collectors` | | all `true` | Switch the environment, behavioral or honeypot collector off. |
 | `signals.required` | | `false` | Report missing signal fields to the API. |
 | `signals.script_url` | `ACTIVELAYER_SIGNALS_SCRIPT_URL` | published asset | The URL of the client-signals script. |
 

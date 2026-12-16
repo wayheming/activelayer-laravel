@@ -4,23 +4,22 @@ use ActiveLayer\Laravel\View\Components\Signals;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 
-it('renders the hidden fields and the honeypot', function () {
+it('renders the three fields with the markup the script expects', function () {
     $html = Blade::render('<x-activelayer-signals />');
 
     expect($html)
-        ->toContain('name="activelayer_env_signals"')
-        ->toContain('class="activelayer-env-signals"')
-        ->toContain('name="activelayer_behavioral_signals"')
-        ->toContain('class="activelayer-behavioral-signals"')
-        ->toContain('name="al_hp_email"')
-        ->toContain('class="activelayer-hp-field"')
-        ->toContain('tabindex="-1"')
-        ->toContain('aria-hidden="true"')
-        ->not->toContain('wire:model')
-        ->not->toContain('<script');
+        ->toContain('<div class="activelayer-env-wrap" aria-hidden="true"')
+        ->toContain('<input type="text" name="activelayer_env_signals" value="" class="activelayer-env-signals" autocomplete="off" tabindex="-1" />')
+        ->toContain('<div class="activelayer-behavioral-wrap" aria-hidden="true"')
+        ->toContain('<input type="text" name="activelayer_behavioral_signals" value="" class="activelayer-behavioral-signals" autocomplete="off" tabindex="-1" />')
+        ->toContain('<div class="activelayer-hp-wrap" aria-hidden="true"')
+        ->toContain('<label class="activelayer-sr-only">Leave this field empty</label>')
+        ->toContain('<input type="email" name="al_hp_email" value="" class="activelayer-hp-field" autocomplete="off" tabindex="-1" />')
+        ->toContain('left:-9999px!important')
+        ->not->toContain('wire:model');
 });
 
-it('renders the script tag from the configured URL', function () {
+it('renders the script tag once per page', function () {
     config(['activelayer.signals.script_url' => 'https://cdn.example.test/signals.js']);
 
     $html = Blade::render('<x-activelayer-signals /><x-activelayer-signals />');
@@ -29,7 +28,21 @@ it('renders the script tag from the configured URL', function () {
         ->and(substr_count($html, 'name="al_hp_email"'))->toBe(2);
 });
 
-it('renders the script tag for the published asset', function () {
+it('renders only the honeypot while the script is not installed', function () {
+    config(['activelayer.signals.script_url' => null]);
+
+    $html = Blade::render('<x-activelayer-signals />');
+
+    expect($html)
+        ->toContain('name="al_hp_email"')
+        ->not->toContain('activelayer_env_signals')
+        ->not->toContain('activelayer_behavioral_signals')
+        ->not->toContain('<script');
+});
+
+it('renders all fields and the script tag for the published asset', function () {
+    config(['activelayer.signals.script_url' => null]);
+
     $directory = public_path(Signals::PUBLIC_DIRECTORY);
     $file = $directory.'/'.Signals::SCRIPT_FILE;
 
@@ -38,7 +51,9 @@ it('renders the script tag for the published asset', function () {
 
     try {
         expect(Blade::render('<x-activelayer-signals />'))
-            ->toContain('/vendor/activelayer/signals.js?v=');
+            ->toContain('/vendor/activelayer/signals.js?v=')
+            ->toContain('name="activelayer_env_signals"')
+            ->toContain('name="activelayer_behavioral_signals"');
     } finally {
         @unlink($file);
         @rmdir($directory);
@@ -46,10 +61,19 @@ it('renders the script tag for the published asset', function () {
 });
 
 it('can leave the script out and render it from a directive', function () {
-    config(['activelayer.signals.script_url' => 'https://cdn.example.test/signals.js']);
+    expect(Blade::render('<x-activelayer-signals :script="false" />'))
+        ->toContain('name="activelayer_env_signals"')
+        ->not->toContain('<script')
+        ->and(Blade::render('@activelayerSignalsScript'))
+        ->toContain('<script src="https://example.test/vendor/activelayer/signals.js" defer');
+});
 
-    expect(Blade::render('<x-activelayer-signals :script="false" />'))->not->toContain('<script')
-        ->and(Blade::render('@activelayerSignalsScript'))->toContain('<script src="https://cdn.example.test/signals.js" defer');
+it('does not render a collector that is switched off', function () {
+    config(['activelayer.signals.collectors.environment' => false]);
+
+    expect(Blade::render('<x-activelayer-signals />'))
+        ->not->toContain('activelayer_env_signals')
+        ->toContain('name="activelayer_behavioral_signals"');
 });
 
 it('binds the fields to a Livewire property', function () {

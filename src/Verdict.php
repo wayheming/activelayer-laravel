@@ -53,7 +53,8 @@ final class Verdict implements Arrayable
     }
 
     /**
-     * Build a verdict from an API response body.
+     * Build a verdict from an API response body. Only a JSON true counts as
+     * spam; the client rejects bodies without a boolean is_spam beforehand.
      *
      * @param  array<string, mixed>  $response
      */
@@ -63,7 +64,7 @@ final class Verdict implements Arrayable
         $executionTime = $response['execution_time'] ?? null;
 
         return new self(
-            filter_var($response['is_spam'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            ($response['is_spam'] ?? null) === true,
             is_scalar($detectionId) && (string) $detectionId !== '' ? (string) $detectionId : null,
             is_numeric($executionTime) ? (float) $executionTime : null,
             self::STATUS_CHECKED,

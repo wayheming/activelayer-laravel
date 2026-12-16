@@ -6,6 +6,7 @@ use ActiveLayer\Laravel\Http\Middleware\ProtectAgainstSpam;
 use ActiveLayer\Laravel\Responders\SilentAcceptResponder;
 use ActiveLayer\Laravel\Responders\UnprocessableResponder;
 use ActiveLayer\Laravel\Verdict;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -48,13 +49,40 @@ it('redirects back with errors by default', function () {
     ActiveLayer::fake(true);
 
     $this->from('/contact-form')
-        ->post('/contact', ['email' => 'jane@example.com', 'body' => 'Buy now', 'al_hp_email' => 'x'])
+        ->post('/contact', ['email' => 'jane@example.com', 'body' => 'Buy now'])
         ->assertRedirect('/contact-form')
         ->assertSessionHasErrors('spam')
         ->assertSessionHasInput('body', 'Buy now')
-        ->assertSessionMissing('_old_input.al_hp_email');
+        ->assertSessionHasInput('email', 'jane@example.com');
 
     expect($this->handled)->toBeFalse();
+});
+
+it('never flashes passwords, signal fields or inputs the app excludes', function () {
+    ActiveLayer::fake(true);
+
+    app(ExceptionHandler::class)->dontFlash(['card_number']);
+
+    $this->from('/contact-form')
+        ->post('/contact', [
+            'body' => 'Buy now',
+            'password' => 'new-secret',
+            'password_confirmation' => 'new-secret',
+            'current_password' => 'old-secret',
+            'card_number' => '4111111111111111',
+        ] + $this->signalFields())
+        ->assertRedirect('/contact-form')
+        ->assertSessionHasErrors('spam')
+        ->assertSessionHasInput('body', 'Buy now');
+
+    $flashed = session()->getOldInput();
+
+    expect(array_keys($flashed))->toBe(['body'])
+        ->and(json_encode(session()->all()))
+        ->not->toContain('old-secret')
+        ->not->toContain('new-secret')
+        ->not->toContain('4111111111111111')
+        ->not->toContain('check_timestamp');
 });
 
 it('answers JSON requests with a 422 by default', function () {

@@ -9,6 +9,7 @@ use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 
@@ -19,7 +20,14 @@ class SubmissionFactory
 {
     public const TYPES = ['form', 'comment', 'user_registration', 'review'];
 
+    /**
+     * The top-level fields of the API request. Anything else is dropped.
+     */
+    public const FIELDS = ['data_type', 'message', 'email', 'name', 'ip', 'user_agent', 'website_url', 'timestamp', 'context'];
+
     private const MAX_CONTEXT_KEYS = 50;
+
+    private const MAX_CONTEXT_VALUE_LENGTH = 500;
 
     /** @var array<string, int> */
     private const LIMITS = [
@@ -27,6 +35,34 @@ class SubmissionFactory
         'email' => 255,
         'name' => 255,
         'user_agent' => 255,
+    ];
+
+    /**
+     * Context entries the API expects as strings, with their length limits.
+     *
+     * @var array<string, int>
+     */
+    private const CONTEXT_STRINGS = [
+        'form_id' => 255,
+        'form_name' => 1000,
+        'post_id' => 255,
+        'post_title' => 1000,
+        'post_url' => 2000,
+        'post_type' => 255,
+        'comment_type' => 255,
+        'site_url' => 2000,
+    ];
+
+    /**
+     * Context entries the API expects as arrays, with their element limits.
+     *
+     * @var array<string, int|null>
+     */
+    private const CONTEXT_ARRAYS = [
+        'environment_signals' => null,
+        'behavioral_signals' => null,
+        'honeypot_signals' => 20,
+        'signal_integrity' => 10,
     ];
 
     public function __construct(
@@ -38,6 +74,9 @@ class SubmissionFactory
 
     /**
      * Build a submission from form input.
+     *
+     * Only the mapped inputs and the signal fields are read. Every other
+     * input, such as a password or a token, is left out.
      *
      * @param  array<array-key, mixed>  $input  The submitted input, including the signal fields.
      * @param  array<string, string|list<string>>|null  $fields  API field => input name(s). Null uses the config map.
@@ -62,14 +101,18 @@ class SubmissionFactory
     }
 
     /**
-     * Fill in defaults from the current request and enforce the API limits.
+     * Reduce a submission to the API contract, fill in defaults from the
+     * current request and enforce the API limits.
      *
-     * @param  array<string, mixed>  $submission
+     * @param  array<array-key, mixed>  $submission
      * @return array<string, mixed>
      */
     public function complete(array $submission, ?Request $request = null): array
     {
         $request ??= $this->currentRequest();
+
+        // Never forward keys the API does not know, whatever the caller passed.
+        $submission = array_intersect_key($submission, array_flip(self::FIELDS));
 
         $type = $submission['data_type'] ?? $this->config->get('activelayer.type', 'form');
 
@@ -80,7 +123,7 @@ class SubmissionFactory
         $submission['data_type'] = $type;
 
         if ($request !== null) {
-            $submission['ip'] ??= $this->ipResolver->resolve($request);
+            $submission['ip'] ??= $this->resolveIp($request);
             $submission['user_agent'] ??= $request->userAgent();
         }
 
@@ -95,7 +138,7 @@ class SubmissionFactory
             }
         }
 
-        if (isset($submission['ip']) && filter_var($submission['ip'], FILTER_VALIDATE_IP) === false) {
+        if (isset($submission['ip']) && ! $this->isIp($submission['ip'])) {
             $submission['ip'] = null;
         }
 
@@ -123,26 +166,101 @@ class SubmissionFactory
     }
 
     /**
+     * The visitor's IP from the configured resolver. A resolver that returns
+     * nothing usable falls back to Request::ip().
+     */
+    private function resolveIp(Request $request): ?string
+    {
+        $ip = $this->ipResolver->resolve($request);
+
+        return $this->isIp($ip) ? $ip : $request->ip();
+    }
+
+    private function isIp(mixed $value): bool
+    {
+        return is_string($value) && filter_var($value, FILTER_VALIDATE_IP) !== false;
+    }
+
+    /**
+     * Normalize the context to the types and limits of the API schema.
+     *
      * @param  array<array-key, mixed>  $context
      * @return array<array-key, mixed>
      */
     private function context(array $context, ?Request $request): array
     {
         if (! isset($context['form_id']) && $request !== null) {
-            $route = $request->route();
-
-            $context['form_id'] = (is_object($route) ? $route->getName() : null) ?? $request->path();
+            $context['form_id'] = $this->formId($request);
         }
 
-        foreach (['form_id' => 255, 'form_name' => 1000] as $key => $limit) {
-            if (isset($context[$key])) {
-                $context[$key] = is_scalar($context[$key]) ? mb_substr((string) $context[$key], 0, $limit) : null;
+        $clean = [];
+
+        foreach ($context as $key => $value) {
+            $value = $this->contextValue((string) $key, $value);
+
+            if ($value !== null && $value !== '' && $value !== []) {
+                $clean[$key] = $value;
             }
         }
 
-        $context = array_filter($context, static fn (mixed $value): bool => $value !== null && $value !== '');
+        return array_slice($clean, 0, self::MAX_CONTEXT_KEYS, true);
+    }
 
-        return array_slice($context, 0, self::MAX_CONTEXT_KEYS, true);
+    private function contextValue(string $key, mixed $value): mixed
+    {
+        if (array_key_exists($key, self::CONTEXT_STRINGS)) {
+            return is_scalar($value) ? mb_substr($this->stringify($value), 0, self::CONTEXT_STRINGS[$key]) : null;
+        }
+
+        if (array_key_exists($key, self::CONTEXT_ARRAYS)) {
+            if (! is_array($value)) {
+                return null;
+            }
+
+            $limit = self::CONTEXT_ARRAYS[$key];
+            $value = $limit === null ? $value : array_slice($value, 0, $limit, true);
+
+            if ($key === 'signal_integrity') {
+                $value = array_filter(
+                    array_map(fn (mixed $state): ?string => is_scalar($state) ? mb_substr($this->stringify($state), 0, 20) : null, $value),
+                    static fn (?string $state): bool => $state !== null,
+                );
+            }
+
+            return $value;
+        }
+
+        if ($key === 'signals_stripped') {
+            return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        }
+
+        return match (true) {
+            is_string($value) => mb_substr($value, 0, self::MAX_CONTEXT_VALUE_LENGTH),
+            is_int($value), is_float($value), is_bool($value) => $value,
+            is_array($value) => array_slice($value, 0, self::MAX_CONTEXT_VALUE_LENGTH, true),
+            default => null,
+        };
+    }
+
+    private function stringify(bool|float|int|string $value): string
+    {
+        return is_bool($value) ? ($value ? '1' : '0') : (string) $value;
+    }
+
+    /**
+     * Identify the form by its route name, or else by the route's URI
+     * template ("invites/{token}"). The resolved path is never used: it can
+     * carry a secret such as an invite or a reset token.
+     */
+    private function formId(Request $request): ?string
+    {
+        $route = $request->route();
+
+        if (! $route instanceof Route) {
+            return null;
+        }
+
+        return $route->getName() ?? $route->uri();
     }
 
     /**

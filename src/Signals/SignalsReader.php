@@ -19,29 +19,36 @@ class SignalsReader
 
     private const MAX_HONEYPOT_LENGTH = 255;
 
-    public function __construct(private readonly Config $config) {}
+    private const MAX_AGE_MS = 3600 * 1000;
+
+    private const FUTURE_TOLERANCE_MS = 5000;
+
+    public function __construct(
+        private readonly Config $config,
+        private readonly Collectors $collectors,
+    ) {}
 
     /**
      * Build the signal entries of the request context from submitted input.
+     *
+     * Only collectors that are in use are read and reported. For those, the
+     * integrity report says what arrived: "ok" (a usable payload), "empty"
+     * (the field arrived blank, as when no script ran), "invalid" (a payload
+     * arrived but was discarded) or "absent" (the field is missing). The
+     * honeypot reports "present" or "absent".
      *
      * @param  array<array-key, mixed>  $input
      * @return array<string, mixed>
      */
     public function context(array $input): array
     {
-        if (! $this->config->get('activelayer.signals.enabled', true)) {
+        $fields = $this->collectors->fields();
+
+        if ($fields === []) {
             return [];
         }
 
-        $rendered = false;
-
-        foreach (SignalFields::names() as $name) {
-            if (array_key_exists($name, $input)) {
-                $rendered = true;
-
-                break;
-            }
-        }
+        $rendered = array_intersect_key($input, array_flip($fields)) !== [];
 
         // A form without the Blade component posts none of the fields. That is
         // not evidence of tampering unless the app says every form has them.
@@ -50,27 +57,52 @@ class SignalsReader
         }
 
         $context = [];
+        $integrity = [];
 
-        $environment = $this->decode($input[SignalFields::ENVIRONMENT] ?? null);
-        $behavioral = $this->decode($input[SignalFields::BEHAVIORAL] ?? null);
+        foreach ([Collectors::ENVIRONMENT => 'environment_signals', Collectors::BEHAVIORAL => 'behavioral_signals'] as $collector => $contextKey) {
+            if (! isset($fields[$collector])) {
+                continue;
+            }
 
-        if ($environment !== []) {
-            $context['environment_signals'] = $environment;
+            $name = $fields[$collector];
+
+            if (! array_key_exists($name, $input)) {
+                $integrity[$collector] = 'absent';
+
+                continue;
+            }
+
+            if ($this->isBlank($input[$name])) {
+                $integrity[$collector] = 'empty';
+
+                continue;
+            }
+
+            $payload = $this->decode($input[$name]);
+
+            // The state follows what is actually sent: a payload that was
+            // malformed, too large, reduced to nothing or stale is not "ok".
+            if ($payload === [] || ! $this->isFresh($collector, $payload)) {
+                $integrity[$collector] = 'invalid';
+
+                continue;
+            }
+
+            $context[$contextKey] = $payload;
+            $integrity[$collector] = 'ok';
         }
 
-        if ($behavioral !== []) {
-            $context['behavioral_signals'] = $behavioral;
+        if (isset($fields[Collectors::HONEYPOT])) {
+            $present = array_key_exists(SignalFields::HONEYPOT, $input);
+
+            if ($present) {
+                $context['honeypot_signals'] = $this->honeypot($input[SignalFields::HONEYPOT]);
+            }
+
+            $integrity[Collectors::HONEYPOT] = $present ? 'present' : 'absent';
         }
 
-        if (array_key_exists(SignalFields::HONEYPOT, $input)) {
-            $context['honeypot_signals'] = $this->honeypot($input[SignalFields::HONEYPOT]);
-        }
-
-        $context['signal_integrity'] = [
-            'environment' => $this->state($input, SignalFields::ENVIRONMENT),
-            'behavioral' => $this->state($input, SignalFields::BEHAVIORAL),
-            'honeypot' => array_key_exists(SignalFields::HONEYPOT, $input) ? 'present' : 'absent',
-        ];
+        $context['signal_integrity'] = $integrity;
 
         return $context;
     }
@@ -174,20 +206,38 @@ class SignalsReader
     }
 
     /**
-     * @param  array<array-key, mixed>  $input
+     * Apply the timestamp checks of the ActiveLayer WordPress plugin, so both
+     * integrations accept and drop the same payloads. Times are in
+     * milliseconds.
+     *
+     * @param  array<array-key, mixed>  $payload
      */
-    private function state(array $input, string $name): string
+    private function isFresh(string $collector, array $payload): bool
     {
-        if (! array_key_exists($name, $input)) {
-            return 'absent';
+        $now = (int) (microtime(true) * 1000);
+
+        if ($collector === Collectors::ENVIRONMENT) {
+            $checked = $this->integer($payload['check_timestamp'] ?? null);
+
+            return $checked > 0 && $checked <= $now && $checked > $now - self::MAX_AGE_MS;
         }
 
-        $value = $input[$name];
+        $submitted = $this->integer($payload['form_submit'] ?? null);
+        $began = $this->integer($payload['input_begin'] ?? null);
 
-        if (is_array($value)) {
-            return $value === [] ? 'empty' : 'ok';
-        }
+        return $submitted > 0
+            && $submitted <= $now + self::FUTURE_TOLERANCE_MS
+            && $submitted >= $now - self::MAX_AGE_MS
+            && ($began <= 0 || $began <= $submitted);
+    }
 
-        return is_string($value) && trim($value) !== '' ? 'ok' : 'empty';
+    private function integer(mixed $value): int
+    {
+        return is_numeric($value) ? (int) $value : 0;
+    }
+
+    private function isBlank(mixed $value): bool
+    {
+        return $value === null || $value === [] || (is_string($value) && trim($value) === '');
     }
 }

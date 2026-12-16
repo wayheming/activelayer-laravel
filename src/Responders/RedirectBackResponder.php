@@ -2,25 +2,24 @@
 
 namespace ActiveLayer\Laravel\Responders;
 
-use ActiveLayer\Laravel\Signals\SignalFields;
 use ActiveLayer\Laravel\Verdict;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Redirects back with an error and the old input. Requests that expect JSON
- * get a 422 in Laravel's validation error format.
+ * Handles spam like a failed validation: Laravel redirects back with the
+ * error and the old input, or answers with a 422 for requests that expect
+ * JSON.
+ *
+ * The redirect is built by the application's exception handler, so the
+ * inputs in its "dontFlash" list (passwords by default) are never flashed
+ * to the session.
  */
 class RedirectBackResponder extends Responder
 {
     public function respond(Request $request, Closure $next, Verdict $verdict): mixed
     {
-        if ($request->expectsJson()) {
-            return $this->unprocessableJson();
-        }
-
-        return redirect()->back()
-            ->withInput($request->except([...SignalFields::names(), 'password', 'password_confirmation']))
-            ->withErrors([$this->errorKey() => $this->message()]);
+        throw ValidationException::withMessages([$this->errorKey() => $this->message()]);
     }
 }

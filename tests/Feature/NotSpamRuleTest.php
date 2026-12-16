@@ -34,7 +34,7 @@ it('passes a clean submission and sends the mapped fields', function () {
         && $submission['context']['form_id'] === 'contact.store'
         && $submission['context']['signal_integrity']['environment'] === 'ok'
         && $submission['context']['environment_signals']['timezone'] === 'Europe/Berlin'
-        && $submission['context']['behavioral_signals']['mouse']['click_count'] === 6
+        && $submission['context']['behavioral_signals']['click_count'] === 6
         && $submission['context']['honeypot_signals']['honeypot_filled'] === false);
 });
 
@@ -106,4 +106,34 @@ it('supports a custom message and extra context', function () {
 
     $fake->assertChecked(fn (array $submission) => $submission['context']['form_id'] === 'newsletter'
         && $submission['context']['form_name'] === 'Newsletter');
+});
+
+it('reads raw validator data and runs before rules on later attributes', function () {
+    $fake = ActiveLayer::fake();
+
+    $validator = Validator::make(
+        ['message' => 'Hello', 'email' => 'not-an-email'],
+        ['message' => [new NotSpam], 'email' => ['email']],
+    );
+
+    expect($validator->fails())->toBeTrue();
+
+    // The rule sat before the failing attribute, so the check was spent.
+    $fake->assertChecked(fn (array $submission) => $submission['email'] === 'not-an-email');
+});
+
+it('never sends inputs that are not mapped', function () {
+    $fake = ActiveLayer::fake();
+
+    $this->postJson('/contact', [
+        'email' => 'jane@example.com',
+        'body' => 'Hello',
+        'password' => 'hunter2-secret',
+        '_token' => 'csrf-token-value',
+        'card' => ['number' => '4111111111111111'],
+    ])->assertOk();
+
+    $fake->assertChecked(fn (array $submission) => ! str_contains(json_encode($submission), 'hunter2-secret')
+        && ! str_contains(json_encode($submission), 'csrf-token-value')
+        && ! str_contains(json_encode($submission), '4111111111111111'));
 });

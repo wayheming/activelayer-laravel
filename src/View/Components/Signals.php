@@ -2,6 +2,7 @@
 
 namespace ActiveLayer\Laravel\View\Components;
 
+use ActiveLayer\Laravel\Signals\Collectors;
 use ActiveLayer\Laravel\Signals\SignalFields;
 use Illuminate\Contracts\View\View;
 use Illuminate\View\Component;
@@ -29,9 +30,15 @@ class Signals extends Component
 
     public function render(): View
     {
+        $collectors = app(Collectors::class);
+
         return view('activelayer::components.signals', [
-            'enabled' => (bool) config('activelayer.signals.enabled', true),
             'signalsScriptUrl' => $this->script ? static::scriptUrl() : null,
+            'collectors' => [
+                'environment' => $collectors->enabled(Collectors::ENVIRONMENT),
+                'behavioral' => $collectors->enabled(Collectors::BEHAVIORAL),
+                'honeypot' => $collectors->enabled(Collectors::HONEYPOT),
+            ],
             'fields' => [
                 'environment' => ['name' => SignalFields::ENVIRONMENT, 'class' => SignalFields::ENVIRONMENT_CLASS],
                 'behavioral' => ['name' => SignalFields::BEHAVIORAL, 'class' => SignalFields::BEHAVIORAL_CLASS],

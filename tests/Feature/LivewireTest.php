@@ -34,7 +34,7 @@ it('lets a clean submission through with the signals in the context', function (
         && $submission['message'] === 'Hello'
         && is_string($submission['context']['form_id'])
         && $submission['context']['signal_integrity'] === ['environment' => 'ok', 'behavioral' => 'ok', 'honeypot' => 'present']
-        && $submission['context']['environment_signals']['screen']['height'] === 900
+        && $submission['context']['environment_signals']['screen_height'] === 900
         && ! array_key_exists('activelayerSignals', $submission));
 });
 

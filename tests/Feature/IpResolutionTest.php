@@ -63,15 +63,46 @@ it('sends the real client IP behind a chain of trusted proxies', function () {
 });
 
 it('uses a custom IP resolver', function () {
-    config(['activelayer.ip_resolver' => CloudflareIpResolver::class]);
+    config(['activelayer.ip_resolver' => HeaderIpResolver::class]);
 
     $fake = ActiveLayer::fake();
 
-    $this->withHeaders(['CF-Connecting-IP' => '203.0.113.99'])
+    $this->withHeaders(['X-Real-Client-IP' => '203.0.113.99'])
         ->post('/contact', ['message' => 'Hello'])
         ->assertOk();
 
     $fake->assertChecked(fn (array $submission) => $submission['ip'] === '203.0.113.99');
+});
+
+it('falls back to Request::ip() when a custom resolver finds nothing usable', function (array $headers) {
+    config(['activelayer.ip_resolver' => HeaderIpResolver::class]);
+
+    $fake = ActiveLayer::fake();
+
+    $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.20'])
+        ->withHeaders($headers)
+        ->post('/contact', ['message' => 'Hello'])
+        ->assertOk();
+
+    $fake->assertChecked(fn (array $submission) => $submission['ip'] === '198.51.100.20');
+})->with([
+    'header missing' => [[]],
+    'header is not an IP address' => [['X-Real-Client-IP' => 'spoofed, <script>']],
+    'header is empty' => [['X-Real-Client-IP' => '']],
+]);
+
+it('still respects trusted proxies in the fallback', function () {
+    config(['activelayer.ip_resolver' => HeaderIpResolver::class]);
+    TrustProxies::at('10.0.0.1');
+
+    $fake = ActiveLayer::fake();
+
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.1'])
+        ->withHeaders(['X-Forwarded-For' => '203.0.113.7'])
+        ->post('/contact', ['message' => 'Hello'])
+        ->assertOk();
+
+    $fake->assertChecked(fn (array $submission) => $submission['ip'] === '203.0.113.7');
 });
 
 it('keeps an IP passed explicitly', function () {
@@ -82,10 +113,13 @@ it('keeps an IP passed explicitly', function () {
     $fake->assertChecked(fn (array $submission) => $submission['ip'] === '203.0.113.50');
 });
 
-class CloudflareIpResolver implements IpResolver
+/**
+ * A resolver that returns the header as it is, without a fallback of its own.
+ */
+class HeaderIpResolver implements IpResolver
 {
     public function resolve(Request $request): ?string
     {
-        return $request->header('CF-Connecting-IP') ?? $request->ip();
+        return $request->header('X-Real-Client-IP');
     }
 }

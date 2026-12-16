@@ -13,8 +13,14 @@ use Illuminate\Validation\Validator;
 /**
  * Fails validation when ActiveLayer marks the submission as spam.
  *
- * Attach it to any one attribute of the form. It reads the whole validated
- * data set, so the attribute it sits on only decides where the error shows.
+ * Attach it to any one attribute of the form. The attribute only decides
+ * where the error shows.
+ *
+ * The rule reads the validator's raw data, not validated data: when it runs,
+ * the attributes after it have not been checked yet. It skips the API call
+ * when an earlier attribute already failed, but it cannot know that a later
+ * one will. Put it on the last attribute, so a check is only spent on a
+ * submission that passed every other rule.
  */
 class NotSpam implements DataAwareRule, ValidationRule, ValidatorAwareRule
 {
@@ -64,8 +70,9 @@ class NotSpam implements DataAwareRule, ValidationRule, ValidatorAwareRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        // A submission that already failed validation is rejected anyway, so
-        // do not spend an API request on it.
+        // A submission that already failed an earlier rule is rejected anyway,
+        // so do not spend an API request on it. Rules on later attributes
+        // have not run yet at this point.
         if ($this->validator?->errors()->isNotEmpty()) {
             return;
         }

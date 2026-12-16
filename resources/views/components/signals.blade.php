@@ -1,13 +1,21 @@
-@if ($enabled)
-<div class="activelayer-signals" data-activelayer-signals>
-    <input type="hidden" name="{{ $fields['environment']['name'] }}" class="{{ $fields['environment']['class'] }}" value=""@if ($livewireModel) wire:model="{{ $livewireModel }}.environment"@endif>
-    <input type="hidden" name="{{ $fields['behavioral']['name'] }}" class="{{ $fields['behavioral']['class'] }}" value=""@if ($livewireModel) wire:model="{{ $livewireModel }}.behavioral"@endif>
-    <div class="activelayer-hp-wrap" aria-hidden="true" style="position:absolute!important;left:-9999px!important;top:-9999px!important;width:1px!important;height:1px!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important;">
-        <label>{{ __('activelayer::validation.honeypot_label') }}
-            <input type="email" name="{{ $fields['honeypot']['name'] }}" class="{{ $fields['honeypot']['class'] }}" value="" autocomplete="off" tabindex="-1"@if ($livewireModel) wire:model="{{ $livewireModel }}.honeypot"@endif>
-        </label>
-    </div>
+@php($activelayerHidden = 'position:absolute!important;left:-9999px!important;top:-9999px!important;width:1px!important;height:1px!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important;')
+@if (in_array(true, $collectors, true))
+{{-- The markup matches "Field markup for server templates" of @activelayer/signals. The script finds the inputs by class. --}}
+@if ($collectors['environment'])
+<div class="activelayer-env-wrap" aria-hidden="true" style="{{ $activelayerHidden }}">
+    <input type="text" name="{{ $fields['environment']['name'] }}" value="" class="{{ $fields['environment']['class'] }}" autocomplete="off" tabindex="-1"@if ($livewireModel) wire:model="{{ $livewireModel }}.environment"@endif />
 </div>
+@endif
+@if ($collectors['behavioral'])
+<div class="activelayer-behavioral-wrap" aria-hidden="true" style="{{ $activelayerHidden }}">
+    <input type="text" name="{{ $fields['behavioral']['name'] }}" value="" class="{{ $fields['behavioral']['class'] }}" autocomplete="off" tabindex="-1"@if ($livewireModel) wire:model="{{ $livewireModel }}.behavioral"@endif />
+</div>
+@endif
+@if ($collectors['honeypot'])
+<div class="activelayer-hp-wrap" aria-hidden="true" style="{{ $activelayerHidden }}">
+    <label class="activelayer-sr-only">{{ __('activelayer::validation.honeypot_label') }}</label><input type="email" name="{{ $fields['honeypot']['name'] }}" value="" class="{{ $fields['honeypot']['class'] }}" autocomplete="off" tabindex="-1"@if ($livewireModel) wire:model="{{ $livewireModel }}.honeypot"@endif />
+</div>
+@endif
 @if ($signalsScriptUrl)
 @once
 <script src="{{ $signalsScriptUrl }}" defer data-activelayer-script></script>

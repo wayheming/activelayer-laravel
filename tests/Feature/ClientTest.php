@@ -129,6 +129,53 @@ it('fails open on an unexpected response body', function () {
     expect(ActiveLayer::check(['message' => 'Hello'])->failedOpen())->toBeTrue();
 });
 
+it('does not treat a response without a boolean is_spam as a verdict', function (mixed $isSpam) {
+    Http::fake(['*' => Http::response(['is_spam' => $isSpam, 'detection_id' => 'det_1'])]);
+
+    $verdict = ActiveLayer::check(['message' => 'Hello']);
+
+    expect($verdict->wasChecked())->toBeFalse()
+        ->and($verdict->failedOpen())->toBeTrue()
+        ->and($verdict->reason())->toBe('unexpected response body');
+})->with([
+    'null' => [null],
+    'string true' => ['true'],
+    'string false' => ['false'],
+    'integer' => [1],
+    'zero' => [0],
+    'array' => [[true]],
+]);
+
+it('throws on a response without a boolean is_spam when fail_open is off', function () {
+    config(['activelayer.fail_open' => false]);
+    Http::fake(['*' => Http::response(['is_spam' => null, 'detection_id' => 'det_1'])]);
+
+    ActiveLayer::check(['message' => 'Hello']);
+})->throws(ActiveLayerException::class);
+
+it('sends only the fields of the API contract', function () {
+    Event::fake([SubmissionChecked::class]);
+    Http::fake(['*' => Http::response(['is_spam' => false, 'detection_id' => 'det_1'])]);
+
+    ActiveLayer::check([
+        'message' => 'Hello',
+        'email' => 'jane@example.com',
+        'password' => 'hunter2-secret',
+        'api_token' => 'tok_secret',
+        'user' => ['id' => 7],
+        'context' => ['form_id' => 'contact'],
+    ]);
+
+    $allowed = ['data_type', 'message', 'email', 'name', 'ip', 'user_agent', 'website_url', 'timestamp', 'context'];
+
+    Http::assertSent(fn (Request $request) => array_diff(array_keys($request->data()), $allowed) === []
+        && ! str_contains($request->body(), 'hunter2-secret')
+        && ! str_contains($request->body(), 'tok_secret'));
+
+    Event::assertDispatched(SubmissionChecked::class, fn (SubmissionChecked $event) => array_diff(array_keys($event->submission), $allowed) === []
+        && $event->submission['email'] === 'jane@example.com');
+});
+
 it('throws instead of failing open when fail_open is off', function () {
     config(['activelayer.fail_open' => false]);
     Http::fake(['*' => Http::response([], 500)]);

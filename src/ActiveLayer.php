@@ -165,7 +165,9 @@ class ActiveLayer
 
         $body = $response->json();
 
-        if (! is_array($body) || ! array_key_exists('is_spam', $body)) {
+        // Anything but a JSON boolean is not a verdict. Treat it as a failure,
+        // so the fail_open setting decides what happens.
+        if (! is_array($body) || ! is_bool($body['is_spam'] ?? null)) {
             return $this->fail($endpoint, 'unexpected response body');
         }
 
