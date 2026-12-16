@@ -8,11 +8,11 @@ it('renders the three fields with the markup the script expects', function () {
     $html = Blade::render('<x-activelayer-signals />');
 
     expect($html)
-        ->toContain('<div class="activelayer-env-wrap" aria-hidden="true"')
+        ->toContain('<div class="activelayer-env-wrap activelayer-offscreen" aria-hidden="true"')
         ->toContain('<input type="text" name="activelayer_env_signals" value="" class="activelayer-env-signals" autocomplete="off" tabindex="-1" />')
-        ->toContain('<div class="activelayer-behavioral-wrap" aria-hidden="true"')
+        ->toContain('<div class="activelayer-behavioral-wrap activelayer-offscreen" aria-hidden="true"')
         ->toContain('<input type="text" name="activelayer_behavioral_signals" value="" class="activelayer-behavioral-signals" autocomplete="off" tabindex="-1" />')
-        ->toContain('<div class="activelayer-hp-wrap" aria-hidden="true"')
+        ->toContain('<div class="activelayer-hp-wrap activelayer-offscreen" aria-hidden="true"')
         ->toContain('<label class="activelayer-sr-only">Leave this field empty</label>')
         ->toContain('<input type="email" name="al_hp_email" value="" class="activelayer-hp-field" autocomplete="off" tabindex="-1" />')
         ->toContain('left:-9999px!important')
@@ -85,19 +85,32 @@ it('renders no inline styles when they are turned off for a strict CSP', functio
 
     expect(Blade::render('<x-activelayer-signals />'))
         ->not->toContain('style=')
-        ->toContain('<div class="activelayer-env-wrap" aria-hidden="true">')
-        ->toContain('<div class="activelayer-behavioral-wrap" aria-hidden="true">')
-        ->toContain('<div class="activelayer-hp-wrap" aria-hidden="true">');
+        ->toContain('<div class="activelayer-env-wrap activelayer-offscreen" aria-hidden="true">')
+        ->toContain('<div class="activelayer-behavioral-wrap activelayer-offscreen" aria-hidden="true">')
+        ->toContain('<div class="activelayer-hp-wrap activelayer-offscreen" aria-hidden="true">');
 });
 
-it('ships a stylesheet that hides every wrapper the component renders', function () {
-    $css = file_get_contents(__DIR__.'/../../resources/dist/signals.css');
+it('ships the stylesheet of @activelayer/signals, which hides every wrapper the component renders', function () {
+    $css = (string) file_get_contents(__DIR__.'/../../resources/dist/signals.css');
+    $html = Blade::render('<x-activelayer-signals />');
 
     expect($css)
+        ->toContain('.activelayer-offscreen')
         ->toContain('.activelayer-env-wrap')
         ->toContain('.activelayer-behavioral-wrap')
         ->toContain('.activelayer-hp-wrap')
-        ->toContain('left: -9999px !important');
+        ->and(preg_match('/left:\s*-9999px\s*!important/', $css))->toBe(1)
+        ->and(substr_count($html, 'activelayer-offscreen'))->toBe(3);
+});
+
+it('vendors the script and the stylesheet from the same release', function () {
+    $script = (string) file_get_contents(__DIR__.'/../../resources/dist/signals.js');
+    $notes = (string) file_get_contents(__DIR__.'/../../resources/dist/README.md');
+
+    preg_match('/@activelayer\/signals v(\d+\.\d+\.\d+)/', $script, $version);
+
+    expect($version[1] ?? null)->not->toBeNull()
+        ->and($notes)->toContain('v'.$version[1]);
 });
 
 it('renders the stylesheet link from a directive', function () {
