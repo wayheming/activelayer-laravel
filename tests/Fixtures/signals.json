@@ -1,0 +1,38 @@
+{
+    "activelayer_env_signals": {
+        "version": 1,
+        "collected_at": 1781600000000,
+        "navigator": {
+            "webdriver": false,
+            "languages": ["en-US", "en"],
+            "platform": "MacIntel",
+            "hardware_concurrency": 8
+        },
+        "screen": {
+            "width": 1440,
+            "height": 900,
+            "color_depth": 24
+        },
+        "timezone": "Europe/Berlin"
+    },
+    "activelayer_behavioral_signals": {
+        "version": 1,
+        "timestamps": {
+            "form_loaded": 1781600000000,
+            "first_interaction": 1781600004200,
+            "submitted": 1781600031000
+        },
+        "keyboard": {
+            "keypress_count": 142
+        },
+        "mouse": {
+            "move_count": 318,
+            "click_count": 6
+        },
+        "interaction": {
+            "focus_count": 4,
+            "scroll_count": 3
+        }
+    },
+    "al_hp_email": ""
+}

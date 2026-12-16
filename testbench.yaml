@@ -1,0 +1,2 @@
+providers:
+  - ActiveLayer\Laravel\ActiveLayerServiceProvider
