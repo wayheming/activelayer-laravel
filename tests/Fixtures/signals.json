@@ -1,0 +1,20 @@
+{
+    "_comment": "A sample of what @activelayer/signals posts with a form. Timestamps are in milliseconds, relative to the time of the test: the loader adds them to now.",
+    "activelayer_env_signals": {
+        "check_timestamp": -30000,
+        "webdriver": false,
+        "timezone": "Europe/Berlin",
+        "screen_width": 1440,
+        "screen_height": 900
+    },
+    "activelayer_behavioral_signals": {
+        "input_begin": -27000,
+        "form_submit": -100,
+        "keypress_count": 142,
+        "click_count": 6,
+        "move_count": 318,
+        "focus_count": 4,
+        "scroll_count": 3
+    },
+    "al_hp_email": ""
+}

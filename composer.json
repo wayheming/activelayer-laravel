@@ -1,0 +1,85 @@
+{
+    "name": "activelayer/laravel",
+    "description": "Invisible spam protection for Laravel forms, powered by the ActiveLayer API. No CAPTCHAs.",
+    "keywords": [
+        "laravel",
+        "spam",
+        "anti-spam",
+        "spam-protection",
+        "forms",
+        "captcha-alternative",
+        "honeypot",
+        "activelayer",
+        "livewire",
+        "filament"
+    ],
+    "homepage": "https://activelayer.com",
+    "type": "library",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "ActiveLayer",
+            "homepage": "https://activelayer.com"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/wayheming/activelayer-laravel/issues",
+        "source": "https://github.com/wayheming/activelayer-laravel",
+        "docs": "https://activelayer.com/docs/api/"
+    },
+    "require": {
+        "php": "^8.2",
+        "illuminate/contracts": "^12.0|^13.0",
+        "illuminate/http": "^12.0|^13.0",
+        "illuminate/support": "^12.0|^13.0",
+        "illuminate/validation": "^12.0|^13.0",
+        "illuminate/view": "^12.0|^13.0"
+    },
+    "require-dev": {
+        "filament/forms": "^5.0",
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.18",
+        "livewire/livewire": "^4.0",
+        "orchestra/testbench": "^10.0|^11.0",
+        "pestphp/pest": "^3.7|^4.0",
+        "pestphp/pest-plugin-laravel": "^3.1|^4.0"
+    },
+    "suggest": {
+        "livewire/livewire": "Required for the ProtectsAgainstSpam Livewire trait (^4.0).",
+        "filament/forms": "Required for the SpamProtection Filament form field (^5.0)."
+    },
+    "autoload": {
+        "psr-4": {
+            "ActiveLayer\\Laravel\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "ActiveLayer\\Laravel\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "pest",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "format": "pint",
+        "lint": "pint --test"
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "ActiveLayer\\Laravel\\ActiveLayerServiceProvider"
+            ],
+            "aliases": {
+                "ActiveLayer": "ActiveLayer\\Laravel\\Facades\\ActiveLayer"
+            }
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
